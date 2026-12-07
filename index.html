@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sight Word Wheel</title>
+<link href="https://fonts.googleapis.com/css2?family=Andika:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #f4f7fb;
+    --card: #ffffff;
+    --ink: #1f2a44;
+    --muted: #5b6785;
+    --accent: #2f6fed;
+    --accent-dark: #1f54c4;
+    --danger: #e0475b;
+    --line: #dde3ee;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    background: var(--bg);
+    color: var(--ink);
+    font-family: "Andika", "Century Gothic", "Trebuchet MS", system-ui, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 12px 16px 16px;
+    overflow-x: hidden;
+  }
+  h1 {
+    font-size: clamp(1.3rem, 3.5vw, 2rem);
+    margin: 4px 0 2px;
+    text-align: center;
+  }
+  .sub { color: var(--muted); margin: 0 0 8px; font-size: 1rem; text-align: center; }
+
+  .stage {
+    position: relative;
+    width: min(92vw, 72vh, 620px);
+    aspect-ratio: 1 / 1;
+  }
+  canvas { width: 100%; height: 100%; display: block; cursor: pointer; }
+  .pointer {
+    position: absolute;
+    top: -6px; left: 50%;
+    transform: translateX(-50%);
+    width: 0; height: 0;
+    border-left: 22px solid transparent;
+    border-right: 22px solid transparent;
+    border-top: 40px solid var(--ink);
+    filter: drop-shadow(0 2px 2px rgba(0,0,0,.25));
+    z-index: 2;
+  }
+  .hub {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -50%);
+    width: 22%; aspect-ratio: 1/1;
+    border-radius: 50%;
+    border: none;
+    background: var(--ink);
+    color: #fff;
+    font: inherit;
+    font-weight: 700;
+    font-size: clamp(1rem, 3.4vw, 1.6rem);
+    cursor: pointer;
+    box-shadow: 0 4px 12px rgba(0,0,0,.25), inset 0 0 0 5px #fff;
+  }
+  .hub:disabled { cursor: default; opacity: .85; }
+  .hub:focus-visible { outline: 4px solid var(--accent); outline-offset: 3px; }
+
+  .bar {
+    display: flex; flex-wrap: wrap; gap: 8px 14px;
+    align-items: center; justify-content: center;
+    margin-top: 12px; font-size: 1rem;
+  }
+  .count { font-weight: 700; }
+  button.btn {
+    font: inherit; font-size: 1rem;
+    padding: 8px 16px; border-radius: 999px;
+    border: 2px solid var(--line); background: var(--card); color: var(--ink);
+    cursor: pointer;
+  }
+  button.btn:hover { border-color: var(--accent); }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:hover { background: var(--accent-dark); }
+  button.danger { background: var(--danger); border-color: var(--danger); color: #fff; }
+
+  /* Result pop-up */
+  .overlay {
+    position: fixed; inset: 0;
+    background: rgba(20, 28, 48, .55);
+    display: none; align-items: center; justify-content: center;
+    z-index: 10; padding: 16px;
+  }
+  .overlay.show { display: flex; }
+  .card {
+    background: var(--card);
+    border-radius: 24px;
+    padding: 28px 32px 24px;
+    text-align: center;
+    width: min(92vw, 460px);
+    box-shadow: 0 20px 50px rgba(0,0,0,.3);
+    animation: pop .35s cubic-bezier(.2, 1.4, .4, 1);
+  }
+  @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+  .card .label { color: var(--muted); font-size: 1.1rem; margin: 0; }
+  .card .word {
+    font-size: clamp(3rem, 14vw, 5.5rem);
+    font-weight: 700; margin: 6px 0 18px; line-height: 1.1;
+    word-break: break-word;
+  }
+  .card .actions { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+  /* Edit panel */
+  .editor { width: min(92vw, 620px); margin-top: 12px; display: none; }
+  .editor.show { display: block; }
+  .editor textarea {
+    width: 100%; min-height: 120px; padding: 10px;
+    font: inherit; font-size: 1rem;
+    border: 2px solid var(--line); border-radius: 12px; resize: vertical;
+  }
+  .editor p { margin: 4px 0 8px; color: var(--muted); font-size: .95rem; }
+  .editor .actions { display: flex; gap: 8px; margin-top: 8px; flex-wrap: wrap; }
+</style>
+</head>
+<body>
+
+<h1>Reading 1st Grade Words</h1>
+<p class="sub">Spin the wheel and read the word!</p>
+
+<div class="stage">
+  <div class="pointer" aria-hidden="true"></div>
+  <canvas id="wheel" aria-label="Word wheel"></canvas>
+  <button class="hub" id="spinBtn">SPIN</button>
+</div>
+
+<div class="bar">
+  <span class="count" id="count"></span>
+  <button class="btn" id="shuffleBtn">Shuffle</button>
+  <button class="btn" id="resetBtn">Reset</button>
+  <button class="btn" id="soundBtn" aria-pressed="true">Sound: On</button>
+  <button class="btn" id="editBtn">Edit words</button>
+</div>
+
+<div class="editor" id="editor">
+  <p>Type one word per line, or separate words with commas.</p>
+  <textarea id="wordInput" aria-label="Word list"></textarea>
+  <div class="actions">
+    <button class="btn primary" id="saveWords">Use these words</button>
+    <button class="btn" id="cancelEdit">Cancel</button>
+  </div>
+</div>
+
+<div class="overlay" id="overlay" role="dialog" aria-modal="true" aria-labelledby="resultWord">
+  <div class="card">
+    <p class="label" id="resultLabel">Read this word:</p>
+    <div class="word" id="resultWord"></div>
+    <div class="actions" id="resultActions">
+      <button class="btn primary" id="keepBtn">Keep it</button>
+      <button class="btn danger" id="removeBtn">Remove it</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ===== To change the starting words, edit this list ===== */
+const STARTING_WORDS = [
+  "come", "in", "my", "on", "way", "she", "take", "up", "eat", "what",
+  "blue", "from", "get", "help", "little", "use", "her", "this", "too", "four",
+  "five", "saw", "small", "tree", "your", "home", "into", "many", "them"
+];
+/* ======================================================== */
+
+const COLORS = ["#ef476f", "#f78c35", "#ffc93c", "#5cc96b", "#2bb3c0", "#3d7ff0", "#8a5cf0", "#e05cc2"];
+const TEXT_ON = { "#ffc93c": "#1f2a44", "#5cc96b": "#1f2a44" }; // dark text on light slices
+
+let allWords = [...STARTING_WORDS];
+let words = [...allWords];
+let rotation = 0;
+let spinning = false;
+let soundOn = true;
+let pickedIndex = -1;
+let audioCtx = null;
+
+const canvas = document.getElementById("wheel");
+const ctx = canvas.getContext("2d");
+const spinBtn = document.getElementById("spinBtn");
+const overlay = document.getElementById("overlay");
+const resultWord = document.getElementById("resultWord");
+const resultLabel = document.getElementById("resultLabel");
+const resultActions = document.getElementById("resultActions");
+const countEl = document.getElementById("count");
+
+function sizeCanvas() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = Math.round(rect.width * dpr);
+  canvas.height = Math.round(rect.height * dpr);
+  draw();
+}
+
+function sliceColor(i, n) {
+  let c = i % COLORS.length;
+  // keep the last slice from matching the first one
+  if (i === n - 1 && n > 1 && c === 0) c = 3;
+  return COLORS[c];
+}
+
+function draw() {
+  const W = canvas.width, H = canvas.height;
+  const cx = W / 2, cy = H / 2;
+  const r = Math.min(W, H) / 2 - 6 * (window.devicePixelRatio || 1);
+  ctx.clearRect(0, 0, W, H);
+
+  // outer ring
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 4, 0, Math.PI * 2);
+  ctx.fillStyle = "#1f2a44";
+  ctx.fill();
+
+  if (words.length === 0) {
+    ctx.beginPath();
+    ctx.arc(cx, cy, r, 0, Math.PI * 2);
+    ctx.fillStyle = "#e9eef7";
+    ctx.fill();
+    return;
+  }
+
+  const n = words.length;
+  const arc = (Math.PI * 2) / n;
+  const longest = Math.max(...words.map(w => w.length));
+
+  for (let i = 0; i < n; i++) {
+    const start = rotation + i * arc;
+    const color = sliceColor(i, n);
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, r, start, start + arc);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    if (n > 1) {
+      ctx.strokeStyle = "rgba(255,255,255,.9)";
+      ctx.lineWidth = Math.max(1, r * 0.006);
+      ctx.stroke();
+    }
+
+    // word
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(start + arc / 2);
+    const byArc = n === 1 ? r * 0.3 : arc * r * 0.62;
+    const byLen = (r * 0.62) / (longest * 0.58);
+    const fs = Math.max(10, Math.min(byArc, byLen, r * 0.14));
+    ctx.font = `700 ${fs}px Andika, "Century Gothic", "Trebuchet MS", sans-serif`;
+    ctx.fillStyle = TEXT_ON[color] || "#ffffff";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    ctx.fillText(words[i], r * 0.92, 0);
+    ctx.restore();
+  }
+}
+
+function indexAtPointer() {
+  const n = words.length;
+  const arc = (Math.PI * 2) / n;
+  const pointerAngle = Math.PI * 1.5; // top of the wheel
+  let a = (pointerAngle - rotation) % (Math.PI * 2);
+  if (a < 0) a += Math.PI * 2;
+  return Math.floor(a / arc) % n;
+}
+
+/* ---------- Sound ---------- */
+function ensureAudio() {
+  if (!audioCtx) {
+    try { audioCtx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { audioCtx = null; }
+  }
+  if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+}
+function tone(freq, dur, type = "square", vol = 0.06, when = 0) {
+  if (!soundOn || !audioCtx) return;
+  const t = audioCtx.currentTime + when;
+  const o = audioCtx.createOscillator();
+  const g = audioCtx.createGain();
+  o.type = type; o.frequency.value = freq;
+  g.gain.setValueAtTime(vol, t);
+  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  o.connect(g); g.connect(audioCtx.destination);
+  o.start(t); o.stop(t + dur + 0.02);
+}
+function tick() { tone(1200, 0.035, "square", 0.04); }
+function ding() {
+  tone(660, 0.18, "sine", 0.12, 0);
+  tone(880, 0.18, "sine", 0.12, 0.12);
+  tone(1320, 0.35, "sine", 0.12, 0.24);
+}
+
+/* ---------- Spin ---------- */
+function spin() {
+  if (spinning || words.length === 0) return;
+  ensureAudio();
+  spinning = true;
+  spinBtn.disabled = true;
+
+  const startRot = rotation;
+  const extra = Math.PI * 2 * (5 + Math.random() * 3) + Math.random() * Math.PI * 2;
+  const endRot = startRot + extra;
+  const duration = 4200 + Math.random() * 1200;
+  const t0 = performance.now();
+  let lastIdx = indexAtPointer();
+
+  function frame(now) {
+    const p = Math.min(1, (now - t0) / duration);
+    const eased = 1 - Math.pow(1 - p, 4);
+    rotation = startRot + extra * eased;
+    draw();
+    const idx = indexAtPointer();
+    if (idx !== lastIdx) { tick(); lastIdx = idx; }
+    if (p < 1) {
+      requestAnimationFrame(frame);
+    } else {
+      rotation = endRot % (Math.PI * 2);
+      spinning = false;
+      spinBtn.disabled = false;
+      showResult(indexAtPointer());
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+function showResult(i) {
+  pickedIndex = i;
+  resultLabel.textContent = "Read this word:";
+  resultWord.textContent = words[i];
+  resultWord.style.color = sliceColor(i, words.length) === "#ffc93c" ? "#d39a00" : sliceColor(i, words.length);
+  resultActions.innerHTML = "";
+  resultActions.append(
+    makeBtn("Keep it", "btn primary", closeResult),
+    makeBtn("Remove it", "btn danger", removePicked)
+  );
+  overlay.classList.add("show");
+  ding();
+  resultActions.querySelector("button").focus();
+}
+
+function showDone() {
+  resultLabel.textContent = "Great job!";
+  resultWord.textContent = "All done! 🎉";
+  resultWord.style.color = "#1f2a44";
+  resultActions.innerHTML = "";
+  resultActions.append(makeBtn("Start over", "btn primary", () => { overlay.classList.remove("show"); resetWords(); }));
+  overlay.classList.add("show");
+}
+
+function makeBtn(text, cls, fn) {
+  const b = document.createElement("button");
+  b.className = cls; b.textContent = text; b.addEventListener("click", fn);
+  return b;
+}
+
+function closeResult() {
+  overlay.classList.remove("show");
+  spinBtn.focus();
+}
+
+function removePicked() {
+  if (pickedIndex > -1) words.splice(pickedIndex, 1);
+  pickedIndex = -1;
+  overlay.classList.remove("show");
+  updateCount();
+  draw();
+  if (words.length === 0) showDone(); else spinBtn.focus();
+}
+
+function updateCount() {
+  const read = allWords.length - words.length;
+  countEl.textContent = `Words left: ${words.length}  ·  Removed: ${read}`;
+  spinBtn.textContent = words.length ? "SPIN" : "—";
+}
+
+function resetWords() {
+  words = [...allWords];
+  rotation = 0;
+  updateCount();
+  draw();
+}
+
+function shuffle() {
+  if (spinning) return;
+  for (let i = words.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [words[i], words[j]] = [words[j], words[i]];
+  }
+  draw();
+}
+
+/* ---------- Edit words ---------- */
+const editor = document.getElementById("editor");
+const wordInput = document.getElementById("wordInput");
+document.getElementById("editBtn").addEventListener("click", () => {
+  wordInput.value = allWords.join("\n");
+  editor.classList.toggle("show");
+  if (editor.classList.contains("show")) wordInput.focus();
+});
+document.getElementById("cancelEdit").addEventListener("click", () => editor.classList.remove("show"));
+document.getElementById("saveWords").addEventListener("click", () => {
+  const list = wordInput.value.split(/[\n,]+/).map(w => w.trim()).filter(Boolean);
+  if (list.length === 0) { wordInput.focus(); return; }
+  allWords = list;
+  editor.classList.remove("show");
+  resetWords();
+});
+
+/* ---------- Wire up ---------- */
+spinBtn.addEventListener("click", spin);
+canvas.addEventListener("click", spin);
+document.getElementById("shuffleBtn").addEventListener("click", shuffle);
+document.getElementById("resetBtn").addEventListener("click", () => { if (!spinning) resetWords(); });
+document.getElementById("soundBtn").addEventListener("click", (e) => {
+  soundOn = !soundOn;
+  e.currentTarget.textContent = "Sound: " + (soundOn ? "On" : "Off");
+  e.currentTarget.setAttribute("aria-pressed", String(soundOn));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.target.tagName === "TEXTAREA") return;
+  if (overlay.classList.contains("show") && e.key === "Escape") closeResult();
+});
+window.addEventListener("resize", sizeCanvas);
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+
+updateCount();
+sizeCanvas();
+</script>
+</body>
+</html>
